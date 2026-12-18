@@ -29,7 +29,7 @@ jobs:
           rm -rf www _unzipped
           mkdir -p www _unzipped
 
-          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1 || true)
           if [ -n "$ZIP_FILE" ]; then
             echo "Unzipping $ZIP_FILE..."
             unzip -q "$ZIP_FILE" -d _unzipped
@@ -37,24 +37,42 @@ jobs:
             cp -r . _unzipped/ 2>/dev/null || true
           fi
 
-          SRC_DIR=$(find _unzipped -type d -name "screens" | head -n 1 | xargs dirname)
-          if [ -z "$SRC_DIR" ]; then
-            echo "Error: screens directory not found!"
+          SCREENS_DIR=$(find _unzipped -type d -name "screens" | head -n 1 || true)
+          if [ -n "$SCREENS_DIR" ]; then
+            SRC_DIR=$(dirname "$SCREENS_DIR")
+            cp -r "$SRC_DIR/screens" www/
+            [ -d "$SRC_DIR/images" ] && cp -r "$SRC_DIR/images" www/
+            [ -d "$SRC_DIR/components" ] && cp -r "$SRC_DIR/components" www/
+            [ -f "$SRC_DIR/tailwind.config.js" ] && cp "$SRC_DIR/tailwind.config.js" www/
+          else
+            TOP_COUNT=$(ls -A _unzipped | wc -l)
+            if [ "$TOP_COUNT" -eq 1 ] && [ -d "_unzipped/$(ls -A _unzipped)" ]; then
+              cp -r "_unzipped/$(ls -A _unzipped)"/* www/
+            else
+              cp -r _unzipped/* www/
+            fi
+          fi
+
+          HOME_PATH=$(find www -type f -iname "HomeGarage.html" | head -n 1 | sed 's|^www/||' || true)
+          if [ -z "$HOME_PATH" ]; then
+            HOME_PATH=$(find www -type f -iname "*.html" ! -name "index.html" | head -n 1 | sed 's|^www/||' || true)
+          fi
+
+          if [ -z "$HOME_PATH" ]; then
+            echo "Error: No HTML files found in www!"
+            ls -R www/
             exit 1
           fi
 
-          cp -r "$SRC_DIR/screens" www/
-          [ -d "$SRC_DIR/images" ] && cp -r "$SRC_DIR/images" www/
-          [ -d "$SRC_DIR/components" ] && cp -r "$SRC_DIR/components" www/
-          [ -f "$SRC_DIR/tailwind.config.js" ] && cp "$SRC_DIR/tailwind.config.js" www/
+          echo "Entry HTML: $HOME_PATH"
 
-          cat << 'EOF' > www/index.html
+          cat << EOF > www/index.html
           <!DOCTYPE html>
           <html lang="fa" dir="rtl">
           <head>
             <meta charset="UTF-8">
-            <meta http-equiv="refresh" content="0; url=screens/home-garage/HomeGarage.html">
-            <script>window.location.replace("screens/home-garage/HomeGarage.html");</script>
+            <meta http-equiv="refresh" content="0; url=$HOME_PATH">
+            <script>window.location.replace("$HOME_PATH");</script>
           </head>
           <body style="background:#1A120E;color:#F0DFD8;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
             در حال ورود به بازی...
@@ -88,4 +106,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mashin-plus-apk
-          path: android/app/build/outputs/apk/debug/app-debug.ap
+          path: android/app/build/outputs/apk/debug/app-debug.apk
